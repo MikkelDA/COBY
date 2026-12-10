@@ -2,6 +2,8 @@ class get_protein_volume:
     def get_protein_volume(self, cxmin, cxmax, cymin, cymax, czmin, czmax):
         prot_beads_for_cell_checker = []
         solvent_box_proteins_charge = 0
+        ### Includes beads located exactly on the lower system box faces
+        cxmin, cymin, czmin = self.box_lower_bounds_inclusive(cxmin, cymin, czmin)
         if len(self.PROTEINS) > 0:
             '''
             Finds the proteins beads and estimates their volume

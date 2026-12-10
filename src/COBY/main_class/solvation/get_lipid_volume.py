@@ -4,6 +4,8 @@ class get_lipid_volume:
     def get_lipid_volume(self, cxmin, cxmax, cymin, cymax, czmin, czmax):
         lipid_beads_for_cell_checker = []
         solvent_box_lipids_charge = 0
+        ### Includes beads located exactly on the lower system box faces
+        cxmin, cymin, czmin = self.box_lower_bounds_inclusive(cxmin, cymin, czmin)
         if len(self.MEMBRANES) > 0:
             '''
             Finds the lipids beads and estimates their volume

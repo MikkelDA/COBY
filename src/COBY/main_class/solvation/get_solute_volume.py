@@ -4,6 +4,8 @@ class get_solute_volume:
     def get_solute_volume(self, cxmin, cxmax, cymin, cymax, czmin, czmax):
         solvent_beads_for_cell_checker = []
         solvent_box_solute_charge = 0
+        ### Includes beads located exactly on the lower system box faces
+        cxmin, cymin, czmin = self.box_lower_bounds_inclusive(cxmin, cymin, czmin)
         if len(self.SOLVATIONS) > 0:
             '''
             Finds the solvents beads and estimates their volume

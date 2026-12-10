@@ -3,6 +3,7 @@ DOCSTRING TO BE WRITTEN
 '''
 
 from COBY.main_class.general_tools.backupper import *
+from COBY.main_class.general_tools.box_lower_bounds_inclusive import *
 from COBY.main_class.general_tools.coord_checker import *
 from COBY.main_class.general_tools.fix_points import *
 from COBY.main_class.general_tools.get_geoms_list import *
@@ -20,6 +21,7 @@ from COBY.main_class.general_tools.write_log_now_or_later_func import *
 
 class general_tools(
     backupper,
+    box_lower_bounds_inclusive,
     coord_checker,
     fix_points,
     get_geoms_list,

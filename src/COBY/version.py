@@ -1,33 +1,28 @@
-__version__="1.0.16"
+__version__="1.0.17"
 
 major_changes = [
-    "Redid the parameter library names for for Martini 2/3 lipid, solvent/ion and protein parameter libraries.",
-    [
-        "Changed from arbitrary names to standardised {force field abbreviation}_{year of publication} format.",
-        "Changed default lipid library from 'M2_2021' (previously called 'default') to 'M3_2025' (previously called 'M3_LTF')",
-    ],
 ]
 
 minor_changes = [
-    "Added possibility to do random protein rotations when using the 'rotate' and 'r[x/y/z]' subarguments. See the documentation section 6.18.2 for examples.",
 ]
 
 bug_fixes = [
-    "Added the ability to set 'keep_residue_numbering' when running COBY from the terminal.",
+    "Issue #43.1: Solvent neutralization now adds extra ions if needed in order to neutralize the solvent box.",
+    [
+        "e.g. if the total charge is -1 after the standard neutralization, but the only used ions are CA (+2) and CL (-1), then it will add one extra CL and one extra CA to reach a total charge of 0.",
+    ],
+    "Issue #43.2: Particles present at the negative-coordinate solvent surface are now properly counted as a part of the solvent box if the solvent surface is the same as the system box surface.",
+    "Fixed incorrect values being calculated and shown for the 'extra_info' details for solvations.",
+    "Fixed non-free volume being calculated using twice the protein volume instead of the solvent volume.",
 ]
 
 documentation_changes = [
-    "Added list of all included parameter libraries to section 6.12 'Setting parameter libraries: params'",
 ]
 
 tutorial_changes = [
-    "Changed a few tutorials to match the new parameter library names",
 ]
 
 other_changes = [
-    "Added matplotlib and pyrecorder as dependencies in the pyproject.toml.",
-    "Removed checks to the membrane grid plotter that tested for a pyrecorder installation.",
-    "Added urls for the COBY documentation and the COBY paper to the [project.urls] section in the pyproject.toml.",
 ]
 
 def version_change_writer(iterable, recursion_depth = 0):

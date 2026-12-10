@@ -94,6 +94,12 @@ class solvater:
                 if solvation["solv_per_lipid"]:
                     if len(self.MEMBRANES) > 0:
                         ### Counts the number of lipids inside the solvent box
+                        ### Includes beads located exactly on the lower system box faces
+                        cxmin_main_incl, cymin_main_incl, czmin_main_incl = self.box_lower_bounds_inclusive(cxmin_main, cymin_main, czmin_main)
+                        extra_boxes_incl = []
+                        for cxmin_extra, cxmax_extra, cymin_extra, cymax_extra, czmin_extra, czmax_extra in solvation["extra_volume_box"] + solvation["extra_insertion_box"]:
+                            cxmin_extra, cymin_extra, czmin_extra = self.box_lower_bounds_inclusive(cxmin_extra, cymin_extra, czmin_extra)
+                            extra_boxes_incl.append((cxmin_extra, cxmax_extra, cymin_extra, cymax_extra, czmin_extra, czmax_extra))
                         for memb_key, memb_dict in self.MEMBRANES.items():
                             for leaflet_key, leaflet in memb_dict["leaflets"].items():
                                 for grid_point in leaflet["grid_lipids"]:
@@ -101,9 +107,9 @@ class solvater:
                                     beads_total = len(xs)
                                     beads_inside = 0
                                     for x, y, z in zip(xs, ys, zs):
-                                        if cxmin_main < x <= cxmax_main and cymin_main < y <= cymax_main and czmin_main < z <= czmax_main:
+                                        if cxmin_main_incl < x <= cxmax_main and cymin_main_incl < y <= cymax_main and czmin_main_incl < z <= czmax_main:
                                             beads_inside += 1
-                                        for cxmin_extra, cxmax_extra, cymin_extra, cymax_extra, czmin_extra, czmax_extra in solvation["extra_volume_box"] + solvation["extra_insertion_box"]:
+                                        for cxmin_extra, cxmax_extra, cymin_extra, cymax_extra, czmin_extra, czmax_extra in extra_boxes_incl:
                                             if cxmin_extra < x <= cxmax_extra and cymin_extra < y <= cymax_extra and czmin_extra < z <= czmax_extra:
                                                 beads_inside += 1
                                     if beads_inside > beads_total * solvation["solv_per_lipid_cutoff"]:
@@ -114,7 +120,7 @@ class solvater:
                 N_A = 6.02214076 * 10**23
                 box_volume = (xlen_main * ylen_main * zlen_main) * 10**-27
                 box_volume += box_volume_extra # 'box_volume_extra' is zero if no extra box volume specified.
-                non_free_volume = leafs_volume + prots_volume + prots_volume
+                non_free_volume = leafs_volume + prots_volume + solvs_volume
                 box_free_volume = box_volume - non_free_volume
                 self.print_term("Solvent box volume:", round(box_volume                    * 10**24, 3), spaces=2, verbose=2)
                 if box_volume_extra:
@@ -214,7 +220,19 @@ class solvater:
 
                 solvent_box_solvent_charge += sol_charges
 
-                def ions_neutraliser(pos_ions, neg_ions, target_charge, current_charge, direction):
+                def neutralisation_possible(pos_ions, neg_ions, charge_difference):
+                    '''
+                    Checks whether a charge difference can be exactly neutralised by combining the available ions.
+                    For integer ion charges this is the case when the difference is a multiple of the greatest common divisor of the ion charges.
+                    Non-integer charges are not checked (returns False).
+                    '''
+                    charges = [vals["charge"] for vals in list(pos_ions.values()) + list(neg_ions.values())]
+                    if not charges or any(abs(charge - round(charge)) > 1e-5 for charge in charges):
+                        return False
+                    charges_gcd = math.gcd(*[abs(int(round(charge))) for charge in charges])
+                    return charges_gcd != 0 and round(charge_difference) % charges_gcd == 0
+
+                def ions_neutraliser(pos_ions, neg_ions, target_charge, current_charge, direction, _depth = 0):
                     charge_difference = target_charge - current_charge
                     if charge_difference > 0:
                         ions = pos_ions
@@ -260,9 +278,18 @@ class solvater:
                                 furthest_dist_key = key
                                 break
                         else:
-                            ### If an ion should be added but no ion can be added without adding
-                            ### more charge than is needed for neutralization
-                            ### then just return as is
+                            ### No single ion can be added without adding more charge than is needed for neutralization
+                            ### (e.g. +1 is needed but the only cation is CA with +2).
+                            ### When adding, overshoot with the smallest-charged ion of the needed sign
+                            ### and neutralise the overshoot with ions of the opposite sign
+                            ### (e.g. +1 is reached by adding 1 CA (+2) and 1 CL (-1)).
+                            ### Only done if exact neutralization is possible with the available ion charges.
+                            if direction == "add" and _depth < 10 and neutralisation_possible(pos_ions, neg_ions, target_charge - current_charge):
+                                overshoot_key = min(furthest_dist_keys, key=lambda key: abs(ions[key]["charge"]))
+                                ions[overshoot_key]["count"] += 1
+                                current_charge += ions[overshoot_key]["charge"]
+                                return ions_neutraliser(pos_ions, neg_ions, target_charge, current_charge, direction, _depth = _depth + 1)
+                            ### Otherwise just return as is
                             return pos_ions, neg_ions
                         
                         tot_ions += sign
@@ -438,6 +465,14 @@ class solvater:
                                 neg_charges += vals.count * vals.get_mol_charge()
                     
                     solvent_box_solvent_charge += pos_charges + neg_charges
+
+                    remaining_charge = solvation["target_charge"] - (solvent_box_charge + sol_charges + pos_charges + neg_charges)
+                    if round(remaining_charge) != 0:
+                        self.print_term(
+                            "WARNING: Could not reach the target charge of " + str(solvation["target_charge"]) + " for the solvent box using the given ions.",
+                            "The solvent box charge differs from the target charge by " + str(round(-remaining_charge, 5)) + ".",
+                            warn = True,
+                        )
 
                 ### Adding charges from ions and solvent to system charge
                 self.system_charge += solvent_box_solvent_charge
@@ -936,7 +971,7 @@ class solvater:
                 )
                 SYS_prots_volume = bead_volume * len(prot_beads_for_cell_checker)
                 SYS_box_volume = (self.pbcx * self.pbcy * self.pbcz) * 10**-27
-                SYS_free_volume = SYS_box_volume - leafs_volume - prots_volume
+                SYS_free_volume = SYS_box_volume - SYS_leafs_volume - SYS_prots_volume
                 
                 SYS_box_molarity = [round(scount / (N_A * SYS_box_volume), 3) for scount in SYS_counts]
                 SYS_free_molarity = [round(scount / (N_A * SYS_free_volume), 3) for scount in SYS_counts]
